@@ -46,6 +46,11 @@ ksort($porCuatri);
 $video = (string)($ficha['video_url'] ?? '');
 $videoValido = $video !== '' && preg_match('#^https?://#i', $video) === 1;
 $videoEmbed = $videoValido ? car_video_embed($video) : null;
+// Un video subido desde la computadora tiene prioridad sobre el enlace.
+if (!empty($ficha['video_archivo'])) {
+    $videoValido = false;
+    $videoEmbed  = ['tipo' => 'video', 'src' => 'uploads/' . $ficha['video_archivo']];
+}
 
 cabecera($ficha['nombre'], $ficha['area'], 'css/modulo.css');
 

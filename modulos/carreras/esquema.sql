@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS car_fichas (
     resumen        TEXT NOT NULL,
     perfil_egreso  TEXT NOT NULL,
     campo_laboral  TEXT NOT NULL,
-    video_url      VARCHAR(255) NULL,
+    video_url      VARCHAR(255) NULL,          -- enlace (YouTube, Vimeo, .mp4)
+    video_archivo  VARCHAR(255) NULL,          -- video subido desde la computadora (en lugar del enlace)
     imagen_portada VARCHAR(255) NULL,          -- nombre generado por el servidor
     imagen_fondo   VARCHAR(255) NULL,          -- fondo de la primera vista (hero)
     estado         ENUM('borrador','revision','publicado') NOT NULL DEFAULT 'borrador',
@@ -192,6 +193,7 @@ CREATE TABLE IF NOT EXISTS car_revisiones (
     estado_anterior ENUM('borrador','revision','publicado') NOT NULL,
     estado_nuevo    ENUM('borrador','revision','publicado') NOT NULL,
     observaciones   TEXT NULL,
+    accion          VARCHAR(255) NULL,         -- NULL = cambio de estado; con texto = otra acción
     creado_en       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     KEY ix_car_revisiones_ficha (ficha_id),
@@ -203,3 +205,12 @@ CREATE TABLE IF NOT EXISTS car_revisiones (
         FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
         ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- Columnas agregadas después: si ya tenías las tablas, volver a importar este
+-- archivo las añade sin borrar nada.
+-- -----------------------------------------------------------------------------
+ALTER TABLE car_fichas
+    ADD COLUMN IF NOT EXISTS video_archivo VARCHAR(255) NULL AFTER video_url;
+ALTER TABLE car_revisiones
+    ADD COLUMN IF NOT EXISTS accion VARCHAR(255) NULL AFTER observaciones;

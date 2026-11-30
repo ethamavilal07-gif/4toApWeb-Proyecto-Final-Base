@@ -33,7 +33,7 @@ const CAR_AREAS = [
  * rol => [ estado_actual => [estados a los que puede pasar] ]
  */
 const CAR_TRANSICIONES = [
-    'editor'       => ['borrador' => ['revision']],
+    'editor'       => ['borrador' => ['revision'], 'revision' => ['borrador']],   // revision→borrador = cancelar el envío
     'coordinacion' => [
         'revision'  => ['publicado', 'borrador'],
         'publicado' => ['borrador'],
@@ -199,7 +199,7 @@ function car_ficha_publica(int $carreraId): ?array
 /** Imágenes y PDF que usa una versión publicada: ['imagenes' => [...], 'docs' => [...]]. */
 function car_archivos_de_contenido(array $c): array
 {
-    $imagenes = [$c['ficha']['imagen_portada'] ?? null, $c['ficha']['imagen_fondo'] ?? null];
+    $imagenes = [$c['ficha']['imagen_portada'] ?? null, $c['ficha']['imagen_fondo'] ?? null, $c['ficha']['video_archivo'] ?? null];
     foreach ($c['instalaciones'] ?? [] as $i) {
         $imagenes[] = $i['imagen_servidor'] ?? null;
         $imagenes[] = $i['video_servidor'] ?? null;
@@ -243,6 +243,7 @@ function car_generar_publicacion(int $fichaId, ?int $usuarioId): array
             'perfil_egreso'  => $ficha['perfil_egreso'],
             'campo_laboral'  => $ficha['campo_laboral'],
             'video_url'      => $ficha['video_url'],
+            'video_archivo'  => $ficha['video_archivo'] ?? null,
             'imagen_portada' => $ficha['imagen_portada'],
             'imagen_fondo'   => $ficha['imagen_fondo'] ?? null,
         ],
@@ -420,6 +421,13 @@ function car_guardar_fondo(int $fichaId, ?string $archivo): void
     $con->execute([$archivo, $fichaId]);
 }
 
+/** Guarda el nombre (generado por el servidor) del video subido, o null. */
+function car_guardar_video_archivo(int $fichaId, ?string $archivo): void
+{
+    $con = bd()->prepare('UPDATE car_fichas SET video_archivo = ? WHERE id = ?');
+    $con->execute([$archivo, $fichaId]);
+}
+
 /* =========================================================================
  * GALERÍA · hasta 6 fotos por ficha (carrusel de la ficha pública)
  * ====================================================================== */
@@ -566,11 +574,24 @@ function car_cambiar_estado(int $fichaId, string $nuevo, ?string $observaciones,
     }
 }
 
+/**
+ * Anota en el historial una acción que no cambia el estado (guardar, agregar,
+ * eliminar…). La coordinación la ve junto con los cambios de estado.
+ */
+function car_registrar_accion(int $fichaId, int $usuarioId, string $accion): void
+{
+    $con = bd()->prepare(
+        'INSERT INTO car_revisiones (ficha_id, usuario_id, estado_anterior, estado_nuevo, accion)
+        SELECT id, ?, estado, estado, ? FROM car_fichas WHERE id = ?'
+    );
+    $con->execute([$usuarioId, mb_substr($accion, 0, 255), $fichaId]);
+}
+
 /** Bitácora de una ficha, de la más reciente a la más antigua. */
 function car_historial(int $fichaId): array
 {
     $con = bd()->prepare(
-        'SELECT r.*, u.nombre AS usuario
+        'SELECT r.*, u.nombre AS usuario, u.rol AS usuario_rol
         FROM car_revisiones r
         LEFT JOIN usuarios u ON u.id = r.usuario_id
         WHERE r.ficha_id = ?

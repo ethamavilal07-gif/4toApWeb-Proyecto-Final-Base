@@ -14,6 +14,7 @@ require_once __DIR__ . '/../includes/consultas.php';
 require_once __DIR__ . '/../includes/panel.php';
 
 const CARPETA_SUBIDAS = __DIR__ . '/../uploads';
+const CAR_VIDEO_MAX_MB = 30;
 
 $carreraId = entero(get('carrera'));
 $carrera   = $carreraId !== null ? carrera($carreraId) : null;
@@ -26,8 +27,11 @@ requerir_carrera($carreraId);
 
 $ficha = car_ficha_de_carrera($carreraId);
 
-if ($ficha !== null && $ficha['estado'] !== 'borrador') {
-    mensaje('alerta', 'La ficha está en «' . CAR_ESTADOS[$ficha['estado']] . '». Solo se edita en borrador.');
+// El editor solo en borrador; la coordinación solo en las fichas enviadas a revisión.
+if (!car_puede_editar($ficha !== null ? $ficha['estado'] : 'borrador')) {
+    mensaje('alerta', $ficha === null
+        ? 'El editor todavía no ha creado esta ficha.'
+        : 'La ficha está en «' . CAR_ESTADOS[$ficha['estado']] . '»: no puedes editarla ahora.');
     redirigir(car_url_inicio());
 }
 
@@ -38,6 +42,10 @@ $datos = [
     'video_url'     => $ficha['video_url']     ?? '',
 ];
 $errores = [];
+// De dónde sale el video: un enlace o un archivo de la computadora.
+$videoOrigen = !empty($ficha['video_archivo']) ? 'archivo' : 'url';
+
+car_revisar_tamano_envio('ficha.php?carrera=' . $carreraId);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -47,8 +55,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $datos[$campo] = post($campo);
     }
 
-    // Botón "Quitar video": se vacía la dirección y se guarda.
-    if (!empty($_POST['quitar_video'])) {
+    $videoOrigen = post('video_origen') === 'archivo' ? 'archivo' : 'url';
+    $quitarVideo = !empty($_POST['quitar_video']);
+    // Botón "Borrar video actual", o se eligió subir archivo: no se usa la dirección.
+    if ($quitarVideo) {
         $datos['video_url'] = '';
     }
 
@@ -106,12 +116,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    /* --- Video desde la computadora (opcional) --- */
+    $nuevoVideo = null;
+    if (!$errores && !$quitarVideo && $videoOrigen === 'archivo' && !empty($_FILES['video']['name'])) {
+        try {
+            $nuevoVideo = guardar_archivo($_FILES['video'], CARPETA_SUBIDAS, SOLO_VIDEO, CAR_VIDEO_MAX_MB);
+        } catch (RuntimeException $e) {
+            $errores['video'] = $e->getMessage();
+            foreach ([$nuevaPortada, $nuevoFondo] as $huerfano) {   // no dejar archivos sueltos
+                if ($huerfano !== null) {
+                    @unlink(CARPETA_SUBIDAS . '/' . $huerfano);
+                }
+            }
+        }
+    }
+
     /* --- Guardar --- */
     if (!$errores) {
         $uid     = (int)usuario()['id'];
         $fichaId = $ficha !== null ? (int)$ficha['id'] : car_asegurar_ficha($carreraId, $uid);
 
+        // Enlace o archivo, nunca los dos. Si se eligió "archivo" sin elegir uno nuevo,
+        // se conserva lo que ya había.
+        $archivoAnterior = $ficha['video_archivo'] ?? null;
+        $archivoFinal    = $archivoAnterior;
+        if ($quitarVideo) {
+            $archivoFinal = null;
+        } elseif ($videoOrigen === 'archivo') {
+            if ($nuevoVideo !== null) {
+                $archivoFinal = $nuevoVideo;
+                $datos['video_url'] = null;
+            } else {
+                $datos['video_url'] = $archivoAnterior ? null : ($ficha['video_url'] ?? null);
+            }
+        } else {
+            // Con enlace: el archivo anterior se quita solo si se escribió una dirección.
+            $archivoFinal = $datos['video_url'] !== null ? null : $archivoAnterior;
+        }
+
+        // Qué cambió, para el historial de la coordinación.
+        $cambios = [];
+        foreach (['resumen' => 'resumen', 'perfil_egreso' => 'perfil de egreso', 'campo_laboral' => 'campo laboral'] as $campo => $nombre) {
+            if (str_replace("\r\n", "\n", trim((string)($ficha[$campo] ?? ''))) !== str_replace("\r\n", "\n", (string)$datos[$campo])) {
+                $cambios[] = $nombre;
+            }
+        }
+        if ((string)($ficha['video_url'] ?? '') !== (string)$datos['video_url'] || $archivoFinal !== $archivoAnterior) {
+            $cambios[] = 'video';
+        }
+        if ($nuevaPortada !== null || ($quitarPortada && !empty($ficha['imagen_portada']))) {
+            $cambios[] = 'imagen de portada';
+        }
+        if ($nuevoFondo !== null || ($quitarFondo && !empty($ficha['imagen_fondo']))) {
+            $cambios[] = 'imagen de fondo';
+        }
+
         car_actualizar_ficha($fichaId, $datos, $uid);
+        if ($archivoFinal !== $archivoAnterior) {
+            car_guardar_video_archivo($fichaId, $archivoFinal);
+            car_borrar_archivo(CARPETA_SUBIDAS, $archivoAnterior);
+        }
+        if ($ficha === null) {
+            car_anotar($fichaId, 'Creó la ficha.');
+        } elseif ($cambios) {
+            car_anotar($fichaId, 'Guardó la ficha: ' . implode(', ', $cambios) . '.');
+        }
 
         if ($nuevaPortada !== null) {
             car_guardar_portada($fichaId, $nuevaPortada);
@@ -192,18 +261,18 @@ cabecera('Editar ficha', $carrera['area'] ?? '', '../css/modulo.css');
         <?php if (isset($errores['campo_laboral'])): ?><small class="campo__error"><?= e($errores['campo_laboral']) ?></small><?php endif; ?>
     </div>
 
-    <div class="campo <?= isset($errores['video_url']) ? 'campo--invalido' : '' ?>">
-        <label class="campo__etiqueta" for="video_url">Video (dirección)</label>
-        <?php $embed = car_video_embed((string)$datos['video_url']); ?>
-        <div id="vista-video" class="car-vista-video" <?= $embed ? '' : 'hidden' ?>>
-        <?php if ($embed && $embed['tipo'] === 'iframe'): ?>
-            <iframe src="<?= e($embed['src']) ?>" title="Vista previa del video" loading="lazy"
-                    allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-        <?php elseif ($embed): ?>
-            <video src="<?= e($embed['src']) ?>" controls preload="metadata"></video>
-        <?php endif; ?>
+    <?php
+      $archivoVideo = (string)($ficha['video_archivo'] ?? '');
+      $embed = $videoOrigen === 'url' ? car_video_embed((string)$datos['video_url']) : null;
+    ?>
+    <div class="campo <?= isset($errores['video_url']) || isset($errores['video']) ? 'campo--invalido' : '' ?>">
+        <span class="campo__etiqueta">Video de la carrera</span>
+        <div class="car-origen" role="radiogroup" aria-label="De dónde sale el video">
+            <label><input type="radio" name="video_origen" value="url" <?= $videoOrigen === 'url' ? 'checked' : '' ?>> Poner una dirección (URL)</label>
+            <label><input type="radio" name="video_origen" value="archivo" <?= $videoOrigen === 'archivo' ? 'checked' : '' ?>> Subir desde mi computadora</label>
         </div>
-        <?php if (!empty($ficha['video_url'])): ?>
+
+        <?php if (!empty($ficha['video_url']) || $archivoVideo !== ''): ?>
         <div class="fila" style="margin-bottom: var(--e3);">
             <button class="boton boton--peligro boton--pequeno" type="submit"
                     name="quitar_video" value="1" formnovalidate
@@ -213,11 +282,34 @@ cabecera('Editar ficha', $carrera['area'] ?? '', '../css/modulo.css');
             </button>
         </div>
         <?php endif; ?>
-        <input class="campo__control" type="url" id="video_url" name="video_url"
-            value="<?= e((string)$datos['video_url']) ?>" maxlength="255" placeholder="https://"
-            data-vista-video="vista-video">
-        <small class="campo__ayuda">Enlace de YouTube, Vimeo o un archivo .mp4. La vista previa se actualiza al escribir.</small>
+
+        <div data-origen="url">
+            <div id="vista-video" class="car-vista-video" <?= $embed ? '' : 'hidden' ?>>
+            <?php if ($embed && $embed['tipo'] === 'iframe'): ?>
+                <iframe src="<?= e($embed['src']) ?>" title="Vista previa del video" loading="lazy"
+                        allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+            <?php elseif ($embed): ?>
+                <video src="<?= e($embed['src']) ?>" controls preload="metadata"></video>
+            <?php endif; ?>
+            </div>
+            <label class="solo-lectores" for="video_url">Dirección del video</label>
+            <input class="campo__control" type="url" id="video_url" name="video_url"
+                value="<?= e((string)$datos['video_url']) ?>" maxlength="255" placeholder="https://"
+                data-vista-video="vista-video">
+            <small class="campo__ayuda">Enlace de YouTube, Vimeo o un archivo .mp4. La vista previa se actualiza al escribir.</small>
+        </div>
+
+        <div data-origen="archivo">
+            <video id="vista-video-archivo" class="car-vista-previa car-vista-previa--corta" controls preload="metadata"
+                   src="<?= $archivoVideo !== '' ? '../uploads/' . e($archivoVideo) : '' ?>"
+                   <?= $archivoVideo !== '' ? '' : 'hidden' ?>></video>
+            <label class="solo-lectores" for="video">Archivo de video</label>
+            <input class="campo__control" type="file" id="video" name="video" accept="video/mp4"
+                   data-max-video-mb="<?= CAR_VIDEO_MAX_MB ?>" data-vista-archivo="vista-video-archivo">
+            <small class="campo__ayuda">Video MP4, máximo <?= CAR_VIDEO_MAX_MB ?> MB.</small>
+        </div>
         <?php if (isset($errores['video_url'])): ?><small class="campo__error"><?= e($errores['video_url']) ?></small><?php endif; ?>
+        <?php if (isset($errores['video'])): ?><small class="campo__error"><?= e($errores['video']) ?></small><?php endif; ?>
     </div>
 
     <div class="campo <?= isset($errores['portada']) ? 'campo--invalido' : '' ?>">
@@ -238,7 +330,7 @@ cabecera('Editar ficha', $carrera['area'] ?? '', '../css/modulo.css');
                     id="limpiar-portada" hidden>Quitar selección</button>
         </div>
         <input class="campo__control" type="file" id="portada" name="portada"
-            accept="image/jpeg,image/png,image/webp" data-vista="vista-portada" data-vista-limpiar="limpiar-portada">
+            accept="image/jpeg,image/png,image/webp" data-vista="vista-portada" data-vista-limpiar="limpiar-portada" data-max-mb="2">
         <small class="campo__ayuda">JPG, PNG o WebP. Máximo 2 MB.</small>
         <?php if (isset($errores['portada'])): ?><small class="campo__error"><?= e($errores['portada']) ?></small><?php endif; ?>
     </div>
@@ -260,7 +352,7 @@ cabecera('Editar ficha', $carrera['area'] ?? '', '../css/modulo.css');
                     id="limpiar-fondo" hidden>Quitar selección</button>
         </div>
         <input class="campo__control" type="file" id="fondo" name="fondo"
-            accept="image/jpeg,image/png,image/webp" data-vista="vista-fondo" data-vista-limpiar="limpiar-fondo">
+            accept="image/jpeg,image/png,image/webp" data-vista="vista-fondo" data-vista-limpiar="limpiar-fondo" data-max-mb="3">
         <small class="campo__ayuda">Es el fondo del encabezado de la ficha. Se recomienda una foto horizontal. JPG, PNG o WebP. Máximo 3 MB.</small>
         <?php if (isset($errores['fondo'])): ?><small class="campo__error"><?= e($errores['fondo']) ?></small><?php endif; ?>
     </div>
@@ -275,6 +367,8 @@ cabecera('Editar ficha', $carrera['area'] ?? '', '../css/modulo.css');
 </section>
 
 <script src="../js/confirmar.js"></script>
+<script src="../js/peso.js"></script>
+<script src="../js/video-origen.js"></script>
 <script src="../js/validar.js"></script>
 <script src="../js/vista-previa.js"></script>
 <script src="../js/vista-video.js"></script>

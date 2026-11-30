@@ -96,7 +96,11 @@ cabecera('Bandeja de revisión', '', '../css/modulo.css');
                 <?php if ($f['ficha_id'] !== null): ?>
                   <a class="boton boton--primario boton--pequeno" href="revisar.php?ficha=<?= (int)$f['ficha_id'] ?>">Revisar</a>
                 <?php endif; ?>
-                <a class="boton boton--secundario boton--pequeno" href="ficha.php?carrera=<?= (int)$f['carrera_id'] ?>">Editar contenido</a>
+                <?php if ($f['estado'] === 'revision'): ?>
+                  <a class="boton boton--secundario boton--pequeno" href="ficha.php?carrera=<?= (int)$f['carrera_id'] ?>">Editar contenido</a>
+                <?php elseif ($f['ficha_id'] === null): ?>
+                  <span class="leyenda">Sin envío del editor</span>
+                <?php endif; ?>
               </div>
             </td>
           </tr>

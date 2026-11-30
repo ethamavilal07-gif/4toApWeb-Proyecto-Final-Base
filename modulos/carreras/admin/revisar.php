@@ -43,6 +43,11 @@ foreach ($materias as $m) {
 $video       = trim((string)($ficha['video_url'] ?? ''));
 $videoValido = $video !== '' && preg_match('#^https?://#i', $video) === 1;
 $embed       = car_video_embed($video);
+if (!empty($ficha['video_archivo'])) {   // video subido desde la computadora
+    $video       = '../uploads/' . $ficha['video_archivo'];
+    $videoValido = true;
+    $embed       = ['tipo' => 'video', 'src' => $video];
+}
 
 $textosCompletos = trim((string)$ficha['resumen']) !== ''
     && trim((string)$ficha['perfil_egreso']) !== ''
@@ -59,7 +64,7 @@ $tamano = fn(int $bytes): string => $bytes >= 1048576
 
 // Resumen de la captura: qué apartados tienen contenido.
 $apartados = [
-    ['Textos', $textosCompletos,
+    ['Ficha', $textosCompletos,
         $textosCompletos ? 'Completos' : 'Incompletos', 'textos'],
     ['Imagen de portada', !empty($ficha['imagen_portada']),
         !empty($ficha['imagen_portada']) ? 'Cargada' : 'Sin imagen', 'imagenes'],
@@ -136,7 +141,7 @@ cabecera('Revisar ficha', $ficha['area'], '../css/modulo.css');
 </div>
 
 <div class="panel mb-6" id="textos">
-    <h2>Textos</h2>
+    <h2>Ficha</h2>
     <h3>Resumen</h3>
     <p><?= nl2br(e($ficha['resumen'])) ?></p>
     <h3>Perfil de egreso</h3>
@@ -205,15 +210,24 @@ cabecera('Revisar ficha', $ficha['area'], '../css/modulo.css');
 
 <div class="panel mb-6" id="materias">
     <h2>Plan de estudios <span class="leyenda">· <?= e($cuenta(count($materias), 'materia', 'materias')) ?></span></h2>
-    <?php if ($estadias): ?>
-    <p>Cuatrimestres de estadía (prácticas, sin materias): <strong><?= e(implode(', ', $estadias)) ?></strong>.</p>
-    <?php endif; ?>
-    <?php if (!$porCuatri): ?>
+    <?php
+    // Un desplegable por cuatrimestre; las estadías se intercalan en su lugar.
+    $plan = $porCuatri;
+    foreach ($estadias as $q) {
+        $plan[(int)$q] = $plan[(int)$q] ?? [];
+    }
+    ksort($plan);
+    ?>
+    <?php if (!$plan): ?>
     <p class="leyenda">El editor no ha capturado materias.</p>
     <?php else: ?>
-    <?php foreach ($porCuatri as $num => $lista): ?>
-        <h3>Cuatrimestre <?= (int)$num ?></h3>
-        <div class="tabla-envoltura mb-6">
+    <?php foreach ($plan as $num => $lista): ?>
+        <details class="car-cuatri">
+        <summary>Cuatrimestre <?= (int)$num ?></summary>
+        <?php if (!$lista): ?>
+        <p>Estadía (prácticas, sin materias).</p>
+        <?php else: ?>
+        <div class="tabla-envoltura">
         <table class="tabla">
             <thead>
             <tr>
@@ -262,6 +276,8 @@ cabecera('Revisar ficha', $ficha['area'], '../css/modulo.css');
             </tbody>
         </table>
         </div>
+        <?php endif; ?>
+        </details>
     <?php endforeach; ?>
     <?php endif; ?>
 </div>
@@ -343,18 +359,20 @@ cabecera('Revisar ficha', $ficha['area'], '../css/modulo.css');
 
     <h2>Historial</h2>
     <?php if (!$historial): ?>
-    <p class="leyenda">Sin cambios de estado registrados.</p>
+    <p class="leyenda">Todavía no hay acciones registradas.</p>
     <?php else: ?>
     <div class="tabla-envoltura">
         <table class="tabla">
         <thead>
-            <tr><th scope="col">Fecha</th><th scope="col">Cambio</th><th scope="col">Quién</th><th scope="col">Observaciones</th></tr>
+            <tr><th scope="col">Fecha</th><th scope="col">Qué pasó</th><th scope="col">Quién</th><th scope="col">Observaciones</th></tr>
         </thead>
         <tbody>
         <?php foreach ($historial as $h): ?>
             <tr>
             <td><?= e(date('d/m/Y H:i', strtotime($h['creado_en']))) ?></td>
-            <td><?= e(CAR_ESTADOS[$h['estado_anterior']]) ?> → <?= e(CAR_ESTADOS[$h['estado_nuevo']]) ?></td>
+            <td><?= !empty($h['accion'])
+                ? e($h['accion'])
+                : e(CAR_ESTADOS[$h['estado_anterior']]) . ' → ' . e(CAR_ESTADOS[$h['estado_nuevo']]) ?></td>
             <td><?= e($h['usuario'] ?? 'Sistema') ?></td>
             <td><?= e($h['observaciones'] ?? '') ?></td>
             </tr>

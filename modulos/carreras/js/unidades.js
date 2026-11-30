@@ -16,6 +16,18 @@
 
   var bloques = Array.prototype.slice.call(document.querySelectorAll('[data-unidad]'));
 
+  // Horas de la materia = suma de las horas de las unidades visibles.
+  function sumarMateria() {
+    var salida = document.getElementById('horas_materia');
+    if (!salida) { return; }
+    var suma = 0;
+    bloques.forEach(function (bloque) {
+      var total = bloque.querySelector('[data-suma="total"]');
+      if (!bloque.hidden && total) { suma += parseInt(total.value, 10) || 0; }
+    });
+    salida.textContent = suma;
+  }
+
   function mostrar() {
     var n = parseInt(selector.value, 10) || 0;
     bloques.forEach(function (bloque) {
@@ -27,6 +39,7 @@
         campo.disabled = !visible;
       });
     });
+    sumarMateria();
   }
 
   function sumar(bloque) {
@@ -39,7 +52,7 @@
   }
 
   bloques.forEach(function (bloque) {
-    bloque.addEventListener('input', function () { sumar(bloque); });
+    bloque.addEventListener('input', function () { sumar(bloque); sumarMateria(); });
   });
   selector.addEventListener('change', mostrar);
 

@@ -21,7 +21,7 @@ if ($fichaId === null) {
     no_encontrado('Ficha no válida.');
 }
 $ficha    = car_ficha_autorizada($fichaId);
-$editable = $ficha['estado'] === 'borrador';
+$editable = car_puede_editar($ficha['estado']);
 $volver   = 'instalaciones.php?ficha=' . $fichaId;
 
 $editando = null;
@@ -39,12 +39,14 @@ $datos = [
 ];
 $errores = [];
 
+car_revisar_tamano_envio($volver);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     verificar_token();
 
     if (!$editable) {
-        mensaje('error', 'La ficha no está en borrador; no se puede modificar.');
+        mensaje('error', 'No puedes modificar esta ficha en su estado actual.');
         redirigir($volver);
     }
 
@@ -53,8 +55,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     /* ---------------------------------------------------------------
      * Fotos del carrusel (6 lugares): subir, reemplazar o borrar
      * ------------------------------------------------------------- */
-    if ($accion === 'galeria_subir' || $accion === 'galeria_quitar') {
+    if ($accion === 'galeria_subir') {
+        // Se suben de una sola vez todas las fotos elegidas (de 1 a 6, ninguna obligatoria).
+        $subidas = 0;
+        $fallas  = [];
+        $enviadas = $_FILES['foto'] ?? [];
+        for ($lugar = 1; $lugar <= CAR_GALERIA_MAX; $lugar++) {
+            // El número de lugar sale de este ciclo, no del formulario.
+            if (!isset($enviadas['error'][$lugar]) || $enviadas['error'][$lugar] === UPLOAD_ERR_NO_FILE) {
+                continue;
+            }
+            $archivo = [];
+            foreach (['name', 'type', 'tmp_name', 'error', 'size'] as $k) {
+                $archivo[$k] = $enviadas[$k][$lugar] ?? null;
+            }
+            try {
+                // Tipo real (finfo), tamaño y nombre generado: guardar_archivo().
+                $nuevo  = guardar_archivo($archivo, CARPETA_SUBIDAS, SOLO_IMAGEN, 3);
+                $actual = car_galeria_obtener($fichaId, $lugar);
+                car_galeria_guardar($fichaId, $lugar, $nuevo);
+                if ($actual !== null) {
+                    car_borrar_archivo(CARPETA_SUBIDAS, $actual['imagen_servidor']);
+                }
+                $subidas++;
+            } catch (RuntimeException $e) {
+                $fallas[] = 'Foto ' . $lugar . ': ' . $e->getMessage();
+            }
+        }
+        if ($subidas > 0) {
+            car_anotar($fichaId, "Subió $subidas foto(s) a la galería.");
+            mensaje('exito', $subidas === 1 ? 'Se guardó 1 foto.' : "Se guardaron $subidas fotos.");
+        }
+        foreach ($fallas as $falla) {
+            mensaje('error', $falla);
+        }
+        if ($subidas === 0 && !$fallas) {
+            mensaje('error', 'Elige al menos una foto antes de subir.');
+        }
+        redirigir($volver);   // POST-Redirect-GET
+    }
 
+    if ($accion === 'galeria_quitar') {
         // El lugar (1 a 6) se valida en el servidor, no se confía en el formulario.
         $lugar = entero(post('lugar'));
         if ($lugar === null || $lugar < 1 || $lugar > CAR_GALERIA_MAX) {
@@ -62,33 +103,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirigir($volver);
         }
         $actual = car_galeria_obtener($fichaId, $lugar);
-
-        if ($accion === 'galeria_quitar') {
-            if ($actual !== null) {
-                car_galeria_eliminar($fichaId, $lugar);
-                car_borrar_archivo(CARPETA_SUBIDAS, $actual['imagen_servidor']);
-                mensaje('exito', 'Foto ' . $lugar . ' eliminada.');
-            }
-            redirigir($volver);
+        if ($actual !== null) {
+            car_galeria_eliminar($fichaId, $lugar);
+            car_borrar_archivo(CARPETA_SUBIDAS, $actual['imagen_servidor']);
+            car_anotar($fichaId, "Borró la foto $lugar de la galería.");
+            mensaje('exito', 'Foto ' . $lugar . ' eliminada.');
         }
-
-        if (empty($_FILES['imagen']['name'])) {
-            mensaje('error', 'Selecciona una imagen para la foto ' . $lugar . '.');
-            redirigir($volver);
-        }
-
-        try {
-            // Tipo real (finfo), tamaño y nombre generado: guardar_archivo().
-            $nuevo = guardar_archivo($_FILES['imagen'], CARPETA_SUBIDAS, SOLO_IMAGEN, 3);
-            car_galeria_guardar($fichaId, $lugar, $nuevo);
-            if ($actual !== null) {
-                car_borrar_archivo(CARPETA_SUBIDAS, $actual['imagen_servidor']);
-            }
-            mensaje('exito', 'Foto ' . $lugar . ' guardada.');
-        } catch (RuntimeException $e) {
-            mensaje('error', 'Foto ' . $lugar . ': ' . $e->getMessage());
-        }
-        redirigir($volver);   // POST-Redirect-GET
+        redirigir($volver);
     }
 
     /* ---------------------------------------------------------------
@@ -114,6 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             car_borrar_archivo(CARPETA_SUBIDAS, $existente['imagen_servidor']);
             car_borrar_archivo(CARPETA_SUBIDAS, $existente['video_servidor'] ?? null);
+            car_anotar($fichaId, "Borró la foto o video de la instalación «{$existente['nombre']}».");
             mensaje('exito', !empty($existente['video_servidor']) ? 'Video eliminado.' : 'Foto eliminada.');
         }
         redirigir($volver . ($existente !== null ? '&editar=' . (int)$existente['id'] : ''));
@@ -178,9 +200,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($instId === null) {
             car_instalacion_crear($fichaId, $fila);
+            car_anotar($fichaId, "Agregó la instalación «{$fila['nombre']}».");
             mensaje('exito', 'Instalación agregada.');
         } else {
             car_instalacion_actualizar($instId, $fila);
+            car_anotar($fichaId, "Editó la instalación «{$fila['nombre']}».");
             if ($medioNuevo !== null) {
                 // Se borran los anteriores ya guardado el nuevo.
                 car_borrar_archivo(CARPETA_SUBIDAS, $imagen);
@@ -230,6 +254,8 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
   <?php endif; ?>
 
   <?php if ($editable): ?>
+  <details class="car-plegable" <?= ($editando || $errores) ? 'open' : '' ?>>
+  <summary class="boton boton--primario"><?= $editando ? 'Editar instalación' : '+ Agregar instalación' ?></summary>
   <form class="formulario panel mb-6" method="POST" action="" enctype="multipart/form-data">
     <?= campo_token() ?>
     <?php if ($editando): ?>
@@ -277,7 +303,8 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
       </div>
       <input class="campo__control" type="file" id="medio" name="medio"
              accept="image/jpeg,image/png,image/webp,video/mp4"
-             data-vista="vista-imagen" data-vista-video="vista-video-inst" data-vista-limpiar="limpiar-imagen">
+             data-vista="vista-imagen" data-vista-video="vista-video-inst" data-vista-limpiar="limpiar-imagen"
+             data-max-mb="2" data-max-video-mb="<?= CAR_VIDEO_MAX_MB ?>">
       <small class="campo__ayuda">Foto (JPG, PNG o WebP, máximo 2 MB) o video MP4 (máximo <?= CAR_VIDEO_MAX_MB ?> MB). Se guarda una cosa u otra.</small>
       <?php if (isset($errores['medio'])): ?><small class="campo__error"><?= e($errores['medio']) ?></small><?php endif; ?>
     </div>
@@ -287,12 +314,13 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
       <?php if ($editando): ?><a class="boton boton--secundario" href="<?= e($volver) ?>">Cancelar</a><?php endif; ?>
     </div>
   </form>
+  </details>
   <?php else: ?>
-    <div class="alerta alerta--info"><p>La ficha no está en borrador: solo puedes consultar las instalaciones.</p></div>
+    <div class="alerta alerta--info"><p>En el estado actual de la ficha solo puedes consultar las instalaciones.</p></div>
   <?php endif; ?>
 
   <?php if (!$instalaciones): ?>
-    <div class="vacio"><h3>Sin instalaciones</h3><p>Agrega la primera con el formulario.</p></div>
+    <div class="vacio"><h3>Sin instalaciones</h3><p>Usa el botón «Agregar instalación».</p></div>
   <?php else: ?>
     <div class="tabla-envoltura">
       <table class="tabla">
@@ -334,7 +362,13 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
     <strong><?= count($fotos) ?> de <?= CAR_GALERIA_MAX ?></strong> cargadas.
   </p>
 
-  <div class="car-galeria-admin">
+  <?php if ($editable): ?>
+    <p><button class="boton boton--primario" type="button" data-plegar="galeria-admin"
+               data-texto-abrir="+ Agregar o cambiar fotos" data-texto-cerrar="Ocultar selección de fotos">
+      + Agregar o cambiar fotos</button></p>
+  <?php endif; ?>
+
+  <div class="car-galeria-admin" id="galeria-admin">
     <?php for ($n = 1; $n <= CAR_GALERIA_MAX; $n++): $foto = $fotos[$n] ?? null; ?>
       <div class="panel car-galeria-admin__lugar">
         <h3 class="car-galeria-admin__titulo">Foto <?= $n ?></h3>
@@ -347,25 +381,17 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
         <?php endif; ?>
 
         <?php if ($editable): ?>
-          <form class="formulario" method="POST" action="" enctype="multipart/form-data">
-            <?= campo_token() ?>
-            <input type="hidden" name="accion" value="galeria_subir">
-            <input type="hidden" name="lugar" value="<?= $n ?>">
+          <div class="car-plegado">
             <div class="campo">
               <label class="campo__etiqueta" for="imagen-galeria-<?= $n ?>"><?= $foto ? 'Reemplazar' : 'Elegir imagen' ?></label>
-              <input class="campo__control" type="file" id="imagen-galeria-<?= $n ?>" name="imagen"
-                     accept="image/jpeg,image/png,image/webp" required
+              <input class="campo__control" type="file" id="imagen-galeria-<?= $n ?>" name="foto[<?= $n ?>]"
+                     form="form-galeria" accept="image/jpeg,image/png,image/webp" data-max-mb="3"
                      data-vista="vista-galeria-<?= $n ?>" data-vista-vacio="vacio-galeria-<?= $n ?>"
                      data-vista-limpiar="limpiar-galeria-<?= $n ?>">
             </div>
-            <div class="fila">
-              <button class="boton boton--primario boton--pequeno" type="submit">
-                <?= $foto ? 'Reemplazar' : 'Subir' ?>
-              </button>
-              <button class="boton boton--secundario boton--pequeno" type="button"
-                      id="limpiar-galeria-<?= $n ?>" hidden>Quitar selección</button>
-            </div>
-          </form>
+            <button class="boton boton--secundario boton--pequeno" type="button"
+                    id="limpiar-galeria-<?= $n ?>" hidden>Quitar selección</button>
+          </div>
 
           <?php if ($foto): ?>
             <form method="POST" action=""
@@ -382,9 +408,21 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
     <?php endfor; ?>
   </div>
 
+  <?php if ($editable): ?>
+    <form id="form-galeria" class="car-plegado mt-4" method="POST" action="" enctype="multipart/form-data"
+          data-plegado-de="galeria-admin">
+      <?= campo_token() ?>
+      <input type="hidden" name="accion" value="galeria_subir">
+      <button class="boton boton--primario" type="submit">Subir fotos seleccionadas</button>
+      <p class="leyenda">Elige una o varias (no es obligatorio llenar las <?= CAR_GALERIA_MAX ?>) y súbelas juntas.</p>
+    </form>
+  <?php endif; ?>
+
 </section>
 
 <script src="../js/confirmar.js"></script>
+<script src="../js/peso.js"></script>
+<script src="../js/plegar.js"></script>
 <script src="../js/validar.js"></script>
 <script src="../js/vista-previa.js"></script>
 

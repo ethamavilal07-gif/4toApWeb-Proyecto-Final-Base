@@ -34,6 +34,11 @@ if ($fichaId === null) {
 $ficha  = car_ficha_autorizada($fichaId);
 $volver = rol() === 'coordinacion' ? 'revisar.php?ficha=' . $fichaId : 'index.php';
 
+// El editor que regresa su ficha a borrador está cancelando el envío.
+if (rol() === 'editor' && $nuevo === 'borrador') {
+    $obs = 'El editor canceló el envío a revisión.';
+}
+
 if (mb_strlen($obs) > 1000) {
     mensaje('error', 'Las observaciones no pueden pasar de 1000 caracteres.');
     redirigir($volver);
@@ -49,7 +54,9 @@ if ($nuevo === 'revision') {
 
 try {
     car_cambiar_estado($fichaId, $nuevo, $obs !== '' ? $obs : null, (int)usuario()['id'], rol());
-    mensaje('exito', 'La ficha ahora está: ' . CAR_ESTADOS[$nuevo] . '.');
+    mensaje('exito', rol() === 'editor' && $nuevo === 'borrador'
+        ? 'Cancelaste el envío: la ficha volvió a borrador y puedes seguir editándola.'
+        : 'La ficha ahora está: ' . CAR_ESTADOS[$nuevo] . '.');
 } catch (InvalidArgumentException | RuntimeException $e) {
     mensaje('error', $e->getMessage());       // mensajes propios, seguros de mostrar
 } catch (PDOException $e) {

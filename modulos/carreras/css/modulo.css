@@ -584,3 +584,33 @@
     gap: var(--e3);
     margin-top: var(--e5);
 }
+
+/* Formularios plegados: primero el botón */
+.car-plegable { margin-bottom: var(--e5); }
+.car-plegable > summary { display: inline-flex; list-style: none; margin-bottom: var(--e4); cursor: pointer; }
+.car-plegable > summary::-webkit-details-marker { display: none; }
+.car-plegable > summary:focus-visible { outline: 3px solid var(--marca-500); outline-offset: 2px; }
+/* Galería: la selección de archivos aparece al pulsar el botón (sin JS se ve siempre) */
+.car-oculto { display: none !important; }
+
+/* Video: enlace o archivo */
+.car-origen { display: flex; flex-wrap: wrap; gap: var(--e4); margin-bottom: var(--e3); }
+.car-origen label { display: inline-flex; align-items: center; gap: var(--e2); cursor: pointer; }
+.solo-lectores { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.car-horas-materia { margin: var(--e4) 0 0; }
+
+/* Revisión: plan de estudios desplegable por cuatrimestre */
+.car-cuatri { border: 1px solid #d9e0ee; border-radius: 10px; margin-bottom: var(--e3); }
+.car-cuatri > summary { cursor: pointer; padding: var(--e3) var(--e4); font-weight: 700; font-size: 1.1rem; }
+.car-cuatri > summary:focus-visible { outline: 3px solid var(--marca-500); outline-offset: 2px; }
+.car-cuatri[open] > summary { border-bottom: 1px solid #d9e0ee; }
+.car-cuatri > p { margin: 0; padding: var(--e3) var(--e4); }
+.car-cuatri > .tabla-envoltura { margin: var(--e4); }
+
+/* Materias: buscador con filtros y paginación */
+.car-buscador { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e4); }
+.car-buscador .campo { margin: 0; flex: 0 1 170px; }
+.car-buscador .car-buscador__texto { flex: 1 1 260px; }
+.car-buscador .campo__control, .car-buscador .boton { box-sizing: border-box; height: 3rem; }
+.paginacion .car-pagina-inactiva { opacity: 0.4; }

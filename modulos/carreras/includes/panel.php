@@ -20,6 +20,34 @@ function car_ficha_autorizada(int $fichaId): array
     return $ficha;
 }
 
+/**
+ * ¿Quién puede modificar el contenido?
+ * El editor, solo en borrador. La coordinación, solo en las fichas que ya le
+ * enviaron a revisión (puede corregir antes de publicar).
+ */
+function car_puede_editar(string $estado): bool
+{
+    return rol() === 'coordinacion' ? $estado === 'revision' : $estado === 'borrador';
+}
+
+/** Anota una acción del usuario actual en el historial de la ficha. */
+function car_anotar(int $fichaId, string $accion): void
+{
+    car_registrar_accion($fichaId, (int)usuario()['id'], $accion);
+}
+
+/**
+ * Si el envío supera post_max_size, PHP llega sin datos (y el token fallaría
+ * con un mensaje confuso). Se avisa con claridad.
+ */
+function car_revisar_tamano_envio(string $volver): void
+{
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        mensaje('error', 'Los archivos son demasiado pesados para enviarlos juntos. Elige archivos más ligeros o súbelos por partes.');
+        redirigir($volver);
+    }
+}
+
 /** Página de inicio del panel según el rol. */
 function car_url_inicio(): string
 {

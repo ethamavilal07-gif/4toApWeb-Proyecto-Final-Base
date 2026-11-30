@@ -32,7 +32,6 @@ function car_pagina_sin_ficha(?array $carrera): never
 
 <section class="portada car-hero">
   <div class="contenedor">
-    <p class="car-hero__volver"><a href="./">&larr; Todas las carreras</a></p>
     <h1><?= e($titulo) ?></h1>
     <?php if ($carrera): ?>
     <ul class="car-hero__datos">
@@ -45,6 +44,8 @@ function car_pagina_sin_ficha(?array $carrera): never
 </section>
 
 <section class="contenedor seccion">
+  <p><a class="boton boton--primario" href="./">&larr; Todas las carreras</a></p>
+
   <div class="car-sinficha">
     <div class="car-sinficha__icono" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor"
@@ -64,7 +65,6 @@ function car_pagina_sin_ficha(?array $carrera): never
       <p>La dirección no corresponde a ninguna carrera de la universidad. Revisa el enlace o elige una del listado.</p>
     <?php endif; ?>
     <div class="car-sinficha__acciones">
-      <a class="boton boton--primario" href="./">Ver todas las carreras</a>
       <a class="boton boton--secundario" href="<?= RUTA_BASE ?>/">Ir al inicio</a>
     </div>
   </div>

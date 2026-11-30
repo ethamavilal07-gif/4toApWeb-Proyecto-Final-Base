@@ -32,12 +32,13 @@ if ($inst === null) {
 $ficha   = car_ficha_autorizada((int)$inst['ficha_id']);
 $destino = 'instalaciones.php?ficha=' . (int)$ficha['id'];
 
-if ($ficha['estado'] !== 'borrador') {
-    mensaje('error', 'La ficha no está en borrador.');
+if (!car_puede_editar($ficha['estado'])) {
+    mensaje('error', 'No puedes modificar esta ficha en su estado actual.');
     redirigir($destino);
 }
 
 car_instalacion_eliminar((int)$inst['id']);
+car_anotar((int)$ficha['id'], "Eliminó la instalación «{$inst['nombre']}».");
 
 foreach (['imagen_servidor', 'video_servidor'] as $col) {
     if (!empty($inst[$col])) {

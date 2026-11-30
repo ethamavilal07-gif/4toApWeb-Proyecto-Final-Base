@@ -29,8 +29,15 @@ $ficha   = car_ficha_de_carrera($carreraId);
 $observacion = null;
 if ($ficha !== null && $ficha['estado'] === 'borrador') {
     $historial = car_historial((int)$ficha['id']);
-    if ($historial && $historial[0]['estado_nuevo'] === 'borrador' && !empty($historial[0]['observaciones'])) {
-        $observacion = $historial[0];
+    // Solo cuenta el último CAMBIO DE ESTADO, y solo si lo hizo la coordinación.
+    foreach ($historial as $h) {
+        if (!empty($h['accion'])) {
+            continue;
+        }
+        if ($h['estado_nuevo'] === 'borrador' && $h['usuario_rol'] === 'coordinacion' && !empty($h['observaciones'])) {
+            $observacion = $h;
+        }
+        break;
     }
 }
 
@@ -98,6 +105,14 @@ cabecera('Panel · Carreras', $carrera['area'] ?? '', '../css/modulo.css');
           </form>
         <?php elseif ($ficha['estado'] === 'revision'): ?>
           <p class="leyenda">En espera de la coordinación.</p>
+          <form method="POST" action="cambiar_estado.php"
+                data-confirmar="¿Cancelar el envío a revisión? La ficha volverá a borrador para que sigas editando."
+                data-confirmar-boton="Cancelar envío">
+            <?= campo_token() ?>
+            <input type="hidden" name="ficha" value="<?= (int)$ficha['id'] ?>">
+            <input type="hidden" name="nuevo" value="borrador">
+            <button class="boton boton--secundario" type="submit">Cancelar envío a revisión</button>
+          </form>
         <?php else: ?>
           <a class="boton boton--secundario"
             href="../ficha.php?id=<?= (int)$carreraId ?>">Ver ficha pública</a>

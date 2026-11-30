@@ -18,8 +18,6 @@ $pagina    = entero(get('pagina')) ?? 1;
 
 $resultado = car_listar_publicas($busqueda, $area, $modalidad, $duracion, $pagina);
 
-$hayFiltros = ($busqueda !== '' || $area !== '' || $modalidad !== '' || $duracion !== '');
-
 cabecera('Carreras', '', 'css/modulo.css');
 ?>
 
@@ -85,13 +83,12 @@ cabecera('Carreras', '', 'css/modulo.css');
         </select>
       </div>
 
-      <?php if ($hayFiltros): ?>
-        <p class="centrado mt-4 sin-margen"><a href="?">Quitar filtros</a></p>
-      <?php endif; ?>
+      <noscript><button class="boton boton--primario" type="submit">Aplicar</button></noscript>
+      <p class="centrado mt-4 sin-margen"><a href="?" data-limpiar>Quitar filtros</a></p>
     </form>
 
     <!-- Resultados -->
-    <div>
+    <div data-resultados aria-live="polite">
       <p class="leyenda">
         <?= (int)$resultado['total'] ?> carrera<?= $resultado['total'] === 1 ? '' : 's' ?>
       </p>
@@ -101,7 +98,7 @@ cabecera('Carreras', '', 'css/modulo.css');
         <div class="vacio">
           <h3>No hay carreras con esos filtros</h3>
           <p class="ancho-lectura">Prueba con otra palabra o quita los filtros.</p>
-          <a class="boton boton--secundario" href="?">Quitar filtros</a>
+          <a class="boton boton--secundario" href="?" data-limpiar>Quitar filtros</a>
         </div>
 
       <?php else: ?>
@@ -110,8 +107,9 @@ cabecera('Carreras', '', 'css/modulo.css');
           <?php foreach ($resultado['filas'] as $f): ?>
             <?php $publicada = $f['ficha_id'] !== null; ?>
 
-            <<?= $publicada ? 'a' : 'div' ?> class="tarjeta tarjeta--area <?= e(clase_area($f['area'])) ?>"
-              <?= $publicada ? 'href="ficha.php?id=' . (int)$f['id'] . '"' : '' ?>>
+            <!-- Sin ficha publicada, ficha.php muestra la página "en preparación". -->
+            <a class="tarjeta tarjeta--area <?= e(clase_area($f['area'])) ?>"
+              href="ficha.php?id=<?= (int)$f['id'] ?>">
 
               <div class="tarjeta__cuerpo">
                 <h3 class="tarjeta__titulo"><?= e($f['nombre']) ?></h3>
@@ -122,7 +120,7 @@ cabecera('Carreras', '', 'css/modulo.css');
                 <span class="insignia insignia--info"><?= e($f['clave']) ?></span>
                 <span><?= $publicada ? 'Ver ficha' : 'Próximamente' ?></span>
               </div>
-            </<?= $publicada ? 'a' : 'div' ?>>
+            </a>
 
           <?php endforeach; ?>
         </div>

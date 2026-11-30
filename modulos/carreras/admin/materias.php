@@ -17,7 +17,7 @@ if ($fichaId === null) {
     no_encontrado('Ficha no válida.');
 }
 $ficha    = car_ficha_autorizada($fichaId);
-$editable = $ficha['estado'] === 'borrador';
+$editable = car_puede_editar($ficha['estado']);
 $volver   = 'materias.php?ficha=' . $fichaId;
 
 // ¿Se está editando una materia? Debe pertenecer a ESTA ficha.
@@ -34,7 +34,6 @@ $datos = [
     'cuatrimestre'  => (string)($editando['cuatrimestre']  ?? ''),
     'clave_materia' => (string)($editando['clave_materia'] ?? ''),
     'nombre'        => (string)($editando['nombre']        ?? ''),
-    'horas_totales' => (string)($editando['horas_totales'] ?? ''),
     'proposito'     => (string)($editando['proposito']     ?? ''),
     'competencia'   => (string)($editando['competencia']   ?? ''),
     'num_unidades'  => (string)(($editando['num_unidades'] ?? 0) ?: ''),
@@ -63,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verificar_token();
 
     if (!$editable) {
-        mensaje('error', 'La ficha no está en borrador; no se puede modificar.');
+        mensaje('error', 'No puedes modificar esta ficha en su estado actual.');
         redirigir($volver);
     }
 
@@ -81,6 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $q = filter_var(post('cuatrimestre'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 12]]);
         if ($q !== false) {
             car_estadia_quitar($fichaId, $q);
+            car_anotar($fichaId, "Quitó la estadía del cuatrimestre $q.");
             mensaje('exito', "El cuatrimestre $q ya no es de estadía.");
         }
         redirigir($volver);
@@ -112,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if (!$errores) {
             car_estadia_marcar($fichaId, $cuatri);
+            car_anotar($fichaId, "Marcó el cuatrimestre $cuatri como estadía.");
             mensaje('exito', "El cuatrimestre $cuatri quedó marcado como estadía.");
             redirigir($volver);
         }
@@ -133,14 +134,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (mb_strlen($datos['clave_materia']) > 20) {
             $errores['clave_materia'] = 'Máximo 20 caracteres.';
-        }
-
-        $horas = null;
-        if ($datos['horas_totales'] !== '') {
-            $horas = filter_var($datos['horas_totales'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 999]]);
-            if ($horas === false) {
-                $errores['horas_totales'] = 'Las horas deben ser un número entre 1 y 999.';
-            }
         }
 
         if (mb_strlen($datos['proposito']) > 1000) {
@@ -193,7 +186,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'cuatrimestre'  => $cuatri,
                 'clave_materia' => $datos['clave_materia'] !== '' ? $datos['clave_materia'] : null,
                 'nombre'        => $datos['nombre'],
-                'horas_totales' => $horas,
+                // Las horas de la materia son la suma de sus unidades (se calculan aquí).
+                'horas_totales' => array_sum(array_column($unidadesFila, 'horas_totales')) ?: null,
                 'proposito'     => $datos['proposito'] !== '' ? $datos['proposito'] : null,
                 'competencia'   => $datos['competencia'] !== '' ? $datos['competencia'] : null,
                 'num_unidades'  => $numUnidades,
@@ -201,9 +195,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($materiaId === null) {
                 car_materia_crear($fichaId, $fila, $unidadesFila);
+                car_anotar($fichaId, "Agregó la materia «{$fila['nombre']}» (cuatrimestre $cuatri).");
                 mensaje('exito', 'Materia agregada.');
             } else {
                 car_materia_actualizar($materiaId, $fila, $unidadesFila);
+                car_anotar($fichaId, "Editó la materia «{$fila['nombre']}» (cuatrimestre $cuatri).");
                 mensaje('exito', 'Materia actualizada.');
             }
 
@@ -245,6 +241,8 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
 <?php endif; ?>
 
 <?php if ($editable): ?>
+<details class="car-plegable" <?= ($editando || $errores) ? 'open' : '' ?>>
+<summary class="boton boton--primario"><?= $editando ? 'Editar materia' : '+ Agregar materia' ?></summary>
 <form class="formulario panel mb-6" method="POST" action="">
     <?= campo_token() ?>
     <?php if ($editando): ?>
@@ -288,14 +286,6 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
     </div>
     </div>
 
-    <div class="fila">
-    <div class="campo <?= isset($errores['horas_totales']) ? 'campo--invalido' : '' ?>" style="flex:0 1 160px">
-        <label class="campo__etiqueta" for="horas_totales">Horas totales</label>
-        <input class="campo__control" type="number" id="horas_totales" name="horas_totales"
-            min="1" max="999" value="<?= e($datos['horas_totales']) ?>">
-        <?php if (isset($errores['horas_totales'])): ?><small class="campo__error"><?= e($errores['horas_totales']) ?></small><?php endif; ?>
-    </div>
-    </div>
 
     <div class="campo <?= isset($errores['proposito']) ? 'campo--invalido' : '' ?>">
     <label class="campo__etiqueta" for="proposito">Propósito de aprendizaje de la Asignatura</label>
@@ -360,6 +350,8 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
         </div>
     </div>
     <?php endfor; ?>
+    <p class="car-horas-materia">Horas totales de la materia: <strong id="horas_materia">0</strong>
+        <span class="leyenda">(suma de sus unidades)</span></p>
     </fieldset>
     </div>
 
@@ -369,8 +361,9 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
         <?php if ($editando): ?><a class="boton boton--secundario" href="<?= e($volver) ?>">Cancelar</a><?php endif; ?>
     </div>
     </form>
+</details>
     <?php else: ?>
-    <div class="alerta alerta--info"><p>La ficha no está en borrador: solo puedes consultar las materias.</p></div>
+    <div class="alerta alerta--info"><p>En el estado actual de la ficha solo puedes consultar las materias.</p></div>
     <?php endif; ?>
 
     <?php if ($estadias): ?>
@@ -398,18 +391,48 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
     <?php endif; ?>
 
     <?php if (!$materias): ?>
-    <div class="vacio"><h3>Sin materias</h3><p>Agrega la primera con el formulario.</p></div>
+    <div class="vacio"><h3>Sin materias</h3><p>Usa el botón «Agregar materia».</p></div>
     <?php else: ?>
+    <?php
+    // Opciones de los filtros: solo los valores que de verdad existen.
+    $opCuatri   = array_unique(array_map(fn($m) => (int)$m['cuatrimestre'], $materias));
+    $opUnidades = array_unique(array_filter(array_map(fn($m) => (int)$m['num_unidades'], $materias)));
+    sort($opCuatri);
+    sort($opUnidades);
+    ?>
+    <div data-lista-materias="<?= $fichaId ?>">
+    <div class="panel mb-6 car-buscador car-oculto" data-buscador role="search" aria-label="Buscar materias">
+        <div class="campo car-buscador__texto">
+        <label class="campo__etiqueta" for="buscar_materia">Buscar</label>
+        <input class="campo__control" type="search" id="buscar_materia" placeholder="Nombre o clave de la materia">
+        </div>
+        <div class="campo">
+        <label class="campo__etiqueta" for="filtro_cuatri">Cuatrimestre</label>
+        <select class="campo__control" id="filtro_cuatri">
+            <option value="">Todos</option>
+            <?php foreach ($opCuatri as $q): ?><option value="<?= $q ?>"><?= $q ?>.º</option><?php endforeach; ?>
+        </select>
+        </div>
+        <div class="campo">
+        <label class="campo__etiqueta" for="filtro_unidades">Unidades</label>
+        <select class="campo__control" id="filtro_unidades">
+            <option value="">Todas</option>
+            <?php foreach ($opUnidades as $n): ?><option value="<?= $n ?>"><?= $n ?></option><?php endforeach; ?>
+        </select>
+        </div>
+        <button class="boton boton--secundario" type="button" data-limpiar>Limpiar</button>
+    </div>
     <div class="tabla-envoltura">
     <table class="tabla">
-        <caption><?= count($materias) ?> materia<?= count($materias) === 1 ? '' : 's' ?></caption>
+        <caption aria-live="polite" data-conteo><?= count($materias) ?> materia<?= count($materias) === 1 ? '' : 's' ?></caption>
         <thead>
         <tr><th scope="col">Periodo</th><th scope="col">Clave</th><th scope="col">Nombre</th>
             <th scope="col">Horas</th><th scope="col">Unidades</th><th scope="col">Acciones</th></tr>
         </thead>
         <tbody>
         <?php foreach ($materias as $m): ?>
-        <tr>
+        <tr data-cuatri="<?= (int)$m['cuatrimestre'] ?>" data-unidades="<?= (int)$m['num_unidades'] ?>"
+            data-texto="<?= e($m['nombre'] . ' ' . $m['clave_materia']) ?>">
             <td><?= (int)$m['cuatrimestre'] ?></td>
             <td><?= e($m['clave_materia']) ?></td>
             <td><?= e($m['nombre']) ?></td>
@@ -434,6 +457,9 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
         </tbody>
     </table>
     </div>
+    <p class="vacio car-oculto" data-sin-resultados>Ninguna materia coincide con la búsqueda.</p>
+    <nav aria-label="Páginas de materias"><ul class="paginacion" data-paginas></ul></nav>
+    </div>
 <?php endif; ?>
 
 </section>
@@ -441,5 +467,6 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
 <script src="../js/unidades.js"></script>
 <script src="../js/estadia.js"></script>
 <script src="../js/validar.js"></script>
+<script src="../js/lista-materias.js"></script>
 <?php
 pie();
