@@ -41,6 +41,7 @@ $datos = [
 
 // Hasta 5 unidades. Se pintan siempre las 5 y el JS muestra solo las elegidas.
 const MAX_UNIDADES = 5;
+const MAX_HORAS_UNIDAD = 100;   // saber + saber hacer
 $unidades = array_fill(1, MAX_UNIDADES, ['nombre' => '', 'horas_saber' => '', 'horas_saber_hacer' => '']);
 if ($editando) {
     foreach (car_unidades_de_materia((int)$editando['id']) as $u) {
@@ -159,16 +160,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $errores["u{$i}_nombre"] = 'Máximo 150 caracteres.';
                 }
 
-                $saber = filter_var($u['horas_saber'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 999]]);
+                $saber = filter_var($u['horas_saber'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => MAX_HORAS_UNIDAD]]);
                 if ($saber === false) {
-                    $errores["u{$i}_saber"] = 'Número entre 0 y 999.';
+                    $errores["u{$i}_saber"] = 'Número entre 0 y ' . MAX_HORAS_UNIDAD . '.';
                 }
-                $hacer = filter_var($u['horas_saber_hacer'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 999]]);
+                $hacer = filter_var($u['horas_saber_hacer'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => MAX_HORAS_UNIDAD]]);
                 if ($hacer === false) {
-                    $errores["u{$i}_hacer"] = 'Número entre 0 y 999.';
+                    $errores["u{$i}_hacer"] = 'Número entre 0 y ' . MAX_HORAS_UNIDAD . '.';
                 }
 
-                if ($saber !== false && $hacer !== false) {
+                if ($saber !== false && $hacer !== false && $saber + $hacer > MAX_HORAS_UNIDAD) {
+                    $errores["u{$i}_hacer"] = 'La unidad no puede superar ' . MAX_HORAS_UNIDAD . ' horas en total.';
+                } elseif ($saber !== false && $hacer !== false) {
                     $unidadesFila[] = [
                         'numero'            => $i,
                         'nombre'            => $u['nombre'],
@@ -243,7 +246,7 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
 <?php if ($editable): ?>
 <details class="car-plegable" <?= ($editando || $errores) ? 'open' : '' ?>>
 <summary class="boton boton--primario"><?= $editando ? 'Editar materia' : '+ Agregar materia' ?></summary>
-<form class="formulario panel mb-6" method="POST" action="">
+<form class="formulario panel mb-6 car-form-materia" method="POST" action="">
     <?= campo_token() ?>
     <?php if ($editando): ?>
     <input type="hidden" name="materia_id" value="<?= (int)$editando['id'] ?>">
@@ -251,10 +254,14 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
     <h2><?= $editando ? 'Editar materia' : 'Agregar materia' ?></h2>
 
     <div class="fila">
-    <div class="campo <?= isset($errores['cuatrimestre']) ? 'campo--invalido' : '' ?>" style="flex:0 1 140px">
+    <div class="campo <?= isset($errores['cuatrimestre']) ? 'campo--invalido' : '' ?>" style="flex:0 1 170px">
         <label class="campo__etiqueta" for="cuatrimestre">Cuatrimestre *</label>
-        <input class="campo__control" type="number" id="cuatrimestre" name="cuatrimestre"
-            min="1" max="12" value="<?= e($datos['cuatrimestre']) ?>" required>
+        <select class="campo__control" id="cuatrimestre" name="cuatrimestre" required>
+        <option value="">Elige…</option>
+        <?php for ($n = 1; $n <= 12; $n++): ?>
+            <option value="<?= $n ?>" <?= $datos['cuatrimestre'] === (string)$n ? 'selected' : '' ?>><?= $n ?></option>
+        <?php endfor; ?>
+        </select>
         <?php if (isset($errores['cuatrimestre'])): ?><small class="campo__error"><?= e($errores['cuatrimestre']) ?></small><?php endif; ?>
     </div>
 
@@ -287,24 +294,26 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
     </div>
 
 
+    <div class="car-dos">
     <div class="campo <?= isset($errores['proposito']) ? 'campo--invalido' : '' ?>">
     <label class="campo__etiqueta" for="proposito">Propósito de aprendizaje de la Asignatura</label>
-    <textarea class="campo__control" id="proposito" name="proposito" rows="3"
+    <textarea class="campo__control" id="proposito" name="proposito" rows="2"
                 maxlength="1000"><?= e($datos['proposito']) ?></textarea>
         <?php if (isset($errores['proposito'])): ?><small class="campo__error"><?= e($errores['proposito']) ?></small><?php endif; ?>
     </div>
 
     <div class="campo <?= isset($errores['competencia']) ? 'campo--invalido' : '' ?>">
     <label class="campo__etiqueta" for="competencia">Competencia a la que contribuye la asignatura</label>
-    <textarea class="campo__control" id="competencia" name="competencia" rows="3"
+    <textarea class="campo__control" id="competencia" name="competencia" rows="2"
                 maxlength="1000"><?= e($datos['competencia']) ?></textarea>
         <?php if (isset($errores['competencia'])): ?><small class="campo__error"><?= e($errores['competencia']) ?></small><?php endif; ?>
+    </div>
     </div>
 
     <fieldset class="mb-6">
     <legend>Unidades</legend>
 
-    <div class="campo <?= isset($errores['num_unidades']) ? 'campo--invalido' : '' ?>" style="max-width:220px">
+    <div class="campo <?= isset($errores['num_unidades']) ? 'campo--invalido' : '' ?>" style="max-width:170px">
         <label class="campo__etiqueta" for="num_unidades">Número de unidades *</label>
         <select class="campo__control" id="num_unidades" name="num_unidades" required>
         <option value="">Elige…</option>
@@ -330,22 +339,21 @@ cabecera('Materias', $ficha['area'], '../css/modulo.css');
         <div class="campo <?= isset($errores["u{$i}_saber"]) ? 'campo--invalido' : '' ?>" style="flex:0 1 180px">
             <label class="campo__etiqueta" for="u<?= $i ?>_saber">Horas del Saber</label>
             <input class="campo__control" type="number" id="u<?= $i ?>_saber" name="unidad_saber[]"
-                min="0" max="999" value="<?= e($u['horas_saber']) ?>" data-suma="saber">
+                min="0" max="<?= MAX_HORAS_UNIDAD ?>" value="<?= e($u['horas_saber']) ?>" data-suma="saber">
             <?php if (isset($errores["u{$i}_saber"])): ?><small class="campo__error"><?= e($errores["u{$i}_saber"]) ?></small><?php endif; ?>
         </div>
 
         <div class="campo <?= isset($errores["u{$i}_hacer"]) ? 'campo--invalido' : '' ?>" style="flex:0 1 180px">
             <label class="campo__etiqueta" for="u<?= $i ?>_hacer">Horas del Saber Hacer</label>
             <input class="campo__control" type="number" id="u<?= $i ?>_hacer" name="unidad_hacer[]"
-                min="0" max="999" value="<?= e($u['horas_saber_hacer']) ?>" data-suma="hacer">
+                min="0" max="<?= MAX_HORAS_UNIDAD ?>" value="<?= e($u['horas_saber_hacer']) ?>" data-suma="hacer">
             <?php if (isset($errores["u{$i}_hacer"])): ?><small class="campo__error"><?= e($errores["u{$i}_hacer"]) ?></small><?php endif; ?>
         </div>
 
+        <!-- El total se calcula solo: se muestra como dato, no como campo para escribir. -->
         <div class="campo" style="flex:0 1 180px">
-            <label class="campo__etiqueta" for="u<?= $i ?>_total">Horas Totales</label>
-            <input class="campo__control" type="number" id="u<?= $i ?>_total" readonly tabindex="-1"
-                value="<?= ($u['horas_saber'] !== '' || $u['horas_saber_hacer'] !== '') ? (int)$u['horas_saber'] + (int)$u['horas_saber_hacer'] : '' ?>"
-                data-suma="total">
+            <span class="campo__etiqueta">Horas Totales</span>
+            <output class="car-total" for="u<?= $i ?>_saber u<?= $i ?>_hacer" data-suma="total"><?= ($u['horas_saber'] !== '' || $u['horas_saber_hacer'] !== '') ? (int)$u['horas_saber'] + (int)$u['horas_saber_hacer'] : '' ?></output>
         </div>
         </div>
     </div>

@@ -65,4 +65,5 @@
   }
 
   Array.prototype.forEach.call(document.querySelectorAll('input[data-vista]'), preparar);
+  window.carVistaPrevia = preparar;   // para campos que se agregan después (galería)
 })();

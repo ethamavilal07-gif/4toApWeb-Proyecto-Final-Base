@@ -10,6 +10,7 @@
 
   function mensajeDe(campo) {
     var v = campo.validity;
+    if (v.customError)     { return campo.validationMessage; }
     if (v.valueMissing) {
       if (campo.type === 'file') { return 'Selecciona un archivo.'; }
       if (campo.type === 'checkbox') { return 'Debes marcar esta casilla.'; }

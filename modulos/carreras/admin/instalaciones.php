@@ -359,7 +359,7 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
   <p class="ancho-lectura">
     Hasta <?= CAR_GALERIA_MAX ?> fotos. En la ficha pública se muestran en un carrusel
     que gira solo, con la foto central enfocada. JPG, PNG o WebP, máximo 3 MB cada una.
-    <strong><?= count($fotos) ?> de <?= CAR_GALERIA_MAX ?></strong> cargadas.
+    <strong data-galeria-conteo><?= count($fotos) ?> de <?= CAR_GALERIA_MAX ?></strong> cargadas.
   </p>
 
   <?php if ($editable): ?>
@@ -370,7 +370,7 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
 
   <div class="car-galeria-admin" id="galeria-admin">
     <?php for ($n = 1; $n <= CAR_GALERIA_MAX; $n++): $foto = $fotos[$n] ?? null; ?>
-      <div class="panel car-galeria-admin__lugar">
+      <div class="panel car-galeria-admin__lugar" data-lugar="<?= $n ?>">
         <h3 class="car-galeria-admin__titulo">Foto <?= $n ?></h3>
 
         <img class="car-galeria-admin__imagen" id="vista-galeria-<?= $n ?>"
@@ -394,13 +394,13 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
           </div>
 
           <?php if ($foto): ?>
-            <form method="POST" action=""
-                  data-confirmar="¿Borrar la foto <?= $n ?> del carrusel? No se puede deshacer."
-                  data-confirmar-boton="Borrar imagen" data-confirmar-tipo="peligro">
+            <form method="POST" action="" data-galeria-envio>
               <?= campo_token() ?>
               <input type="hidden" name="accion" value="galeria_quitar">
               <input type="hidden" name="lugar" value="<?= $n ?>">
-              <button class="boton boton--peligro boton--pequeno" type="submit">Borrar imagen actual</button>
+              <button class="boton boton--peligro boton--pequeno" type="submit"
+                      data-confirmar="¿Borrar la foto <?= $n ?> del carrusel? No se puede deshacer."
+                      data-confirmar-boton="Borrar imagen" data-confirmar-tipo="peligro">Borrar imagen actual</button>
             </form>
           <?php endif; ?>
         <?php endif; ?>
@@ -410,7 +410,7 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
 
   <?php if ($editable): ?>
     <form id="form-galeria" class="car-plegado mt-4" method="POST" action="" enctype="multipart/form-data"
-          data-plegado-de="galeria-admin">
+          data-plegado-de="galeria-admin" data-galeria-envio>
       <?= campo_token() ?>
       <input type="hidden" name="accion" value="galeria_subir">
       <button class="boton boton--primario" type="submit">Subir fotos seleccionadas</button>
@@ -425,6 +425,7 @@ cabecera('Instalaciones', $ficha['area'], '../css/modulo.css');
 <script src="../js/plegar.js"></script>
 <script src="../js/validar.js"></script>
 <script src="../js/vista-previa.js"></script>
+<script src="../js/galeria.js"></script>
 
 <?php
 pie();

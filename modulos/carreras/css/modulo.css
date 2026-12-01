@@ -614,3 +614,21 @@
 .car-buscador .car-buscador__texto { flex: 1 1 260px; }
 .car-buscador .campo__control, .car-buscador .boton { box-sizing: border-box; height: 3rem; }
 .paginacion .car-pagina-inactiva { opacity: 0.4; }
+
+/* Avisos flotantes (galería guardada sin recargar) */
+.car-avisos { position: fixed; right: var(--e4); bottom: var(--e4); z-index: 50; display: grid; gap: var(--e3); max-width: min(26rem, calc(100vw - 2rem)); }
+.car-avisos .alerta { margin: 0; box-shadow: 0 8px 24px rgba(16, 32, 74, 0.2); }
+
+/* Formulario de materia compacto (los bloques de unidad conservan su tamaño normal) */
+.car-form-materia :where(:not([data-unidad]) > .fila, .car-dos) .campo { margin-bottom: var(--e3); }
+.car-form-materia :where(:not([data-unidad]) > .fila, .car-dos) .campo__control { min-height: 0; padding: 0.4rem 0.65rem; font-size: var(--t-sm); }
+.car-form-materia textarea[name="proposito"], .car-form-materia textarea[name="competencia"] { min-height: 4.5rem; }
+/* Las listas, del mismo tamaño que las del filtro de materias */
+.car-form-materia select.campo__control { box-sizing: border-box; width: 100%; height: 3rem; padding: var(--e2) var(--e3); font-size: 1rem; }
+.car-form-materia h2 { font-size: 1.25rem; margin-bottom: var(--e3); }
+.car-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--e4); }
+@media (max-width: 700px) { .car-dos { grid-template-columns: 1fr; } }
+/* Total de la unidad: es un resultado, no un campo */
+.car-total { display: flex; align-items: center; min-height: 3rem; font-size: 1.5rem; font-weight: 700; }
+.car-total:empty::before { content: "—"; font-weight: 400; opacity: 0.5; }
+.car-total:not(:empty)::after { content: " h"; white-space: pre; font-size: 1rem; font-weight: 400; }

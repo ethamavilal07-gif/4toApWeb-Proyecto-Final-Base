@@ -42,17 +42,29 @@
     sumarMateria();
   }
 
+  var MAX_HORAS = 100;   // por unidad (el servidor lo vuelve a comprobar)
+
+  // Avisa si saber + saber hacer pasan del máximo de la unidad.
+  function limitar(hacer, suma) {
+    var pasa = suma > MAX_HORAS;
+    var antes = hacer.validity.customError;
+    hacer.setCustomValidity(pasa ? 'La unidad no puede superar ' + MAX_HORAS + ' horas en total.' : '');
+    if (antes && !pasa) { hacer.dispatchEvent(new Event('change', { bubbles: true })); }   // quita el aviso
+  }
+
   function sumar(bloque) {
     var saber = bloque.querySelector('[data-suma="saber"]');
     var hacer = bloque.querySelector('[data-suma="hacer"]');
     var total = bloque.querySelector('[data-suma="total"]');
     if (!saber || !hacer || !total) { return; }
-    if (saber.value === '' && hacer.value === '') { total.value = ''; return; }
-    total.value = (parseInt(saber.value, 10) || 0) + (parseInt(hacer.value, 10) || 0);
+    var suma = (parseInt(saber.value, 10) || 0) + (parseInt(hacer.value, 10) || 0);
+    limitar(hacer, suma);
+    total.value = (saber.value === '' && hacer.value === '') ? '' : suma;
   }
 
   bloques.forEach(function (bloque) {
     bloque.addEventListener('input', function () { sumar(bloque); sumarMateria(); });
+    sumar(bloque);   // también al editar una materia ya guardada
   });
   selector.addEventListener('change', mostrar);
 
